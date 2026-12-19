@@ -1,0 +1,53 @@
+# AgentQuotaBar
+
+A macOS menu bar app that shows how much usage quota is left in **Claude**, **Codex** and **Antigravity**.
+
+- **Menu bar icon**: three concentric rings — outer Claude (coral), middle Codex (blue), inner Antigravity (gold).
+  Each arc is as long as that agent's remaining share. Optional text such as `C84 X86 A100`.
+- **Left click**: a panel with ring gauges, a Tightest / 5-hour / Weekly toggle, one card per agent with
+  every window and its reset countdown, and Settings (auto refresh, low-quota alerts, numbers in the menu bar,
+  open at login).
+- **Right click**: a native menu with each agent's remaining share, Refresh now, Show panel,
+  the "Menu bar shows" choice and Quit.
+- Follows macOS light and dark mode (panel, menu bar icon and app icon). No Dock icon.
+- Sends a notification once each time an agent's selected window drops below the alert threshold.
+
+## Build and run
+
+Requires macOS 14+ and the Xcode Command Line Tools (Swift 5.10 or later).
+
+```bash
+./build.sh             # builds build/AgentQuotaBar.app (ad-hoc signed)
+open build/AgentQuotaBar.app
+./build.sh --install   # also copies it to ~/Applications and launches it
+```
+
+"Open at login" is a switch in the panel's Settings, off until you turn it on.
+
+`AgentQuotaBar --snapshot <dir> [--settings]` renders the panel and menu bar icon in both appearances
+to PNG files using live data, then exits. Handy for checking the UI.
+
+## Where the data comes from
+
+Everything is read on this Mac. Nothing is uploaded and no login credentials are read.
+
+| Agent | Source |
+|---|---|
+| Claude | `~/Library/Application Support/Claude/plan-usage-history.json`, which the Claude desktop app writes about every 15 min while it runs. The newest sample gives the 5-hour (`u.fh`) and weekly (`u.sd`) usage. If that sample is older than 5 hours the 5-hour window counts as unused. No reset time is available. |
+| Codex | The newest `~/.codex/sessions/**/*.jsonl` line with `"rate_limits"`: `primary` is the 5-hour window, `secondary` the weekly one. A window whose `resets_at` has passed counts as unused. Updates when you use Codex. |
+| Antigravity | Asked live from its local language server: the port and CSRF token come from `~/.gemini/antigravity/daemon/hub_*.json`, then `GetUserStatus` is called on `127.0.0.1` (its self-signed certificate is trusted for 127.0.0.1 only). Quota is grouped by model family, keeping the most-used model per family. Only works while Antigravity is open. |
+
+"Tightest" shows each agent's window with the least left. Antigravity has no weekly window, so the Weekly
+view shows no data for it.
+
+## Layout
+
+- `Sources/AgentQuotaBar/Collectors.swift` — the three data readers
+- `Sources/AgentQuotaBar/QuotaStore.swift` — state, settings (UserDefaults), refresh timer, alerts
+- `Sources/AgentQuotaBar/PanelView.swift`, `Theme.swift` — the SwiftUI panel and its light/dark palette
+- `Sources/AgentQuotaBar/AppDelegate.swift`, `PanelWindow.swift` — status item, menu, popover-style panel
+- `Sources/QuotaArt/RingArt.swift` — ring drawing shared by the menu bar icon and the app icon
+- `Tools/MakeIcon` — renders `AppIcon.icns` at build time
+
+The Finder icon is the aluminium version, since switching a bundle icon by appearance needs Xcode's asset
+compiler; the running app switches to the graphite version in dark mode.

@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent quota bar</title>
+<meta name="claude:search" content="A menu bar app that shows how much usage quota is left in Claude, Codex and Antigravity. The menu bar icon is a tiny live gauge; clicking it pops up a panel of glowing ring gauges with the remaining share of each agent's 5-hour and weekly limits and reset countdowns. Like a battery meter or usage monitor for AI coding agents.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access", "menu-bar", "notifications", "overlay"]}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#eceef1,#0b0d10);--panel:light-dark(#ffffff,#14171c);--panel2:light-dark(#f4f5f7,#1a1e25);
+--ink:light-dark(#101216,#eef1f5);--dim:light-dark(#5b616a,#8d95a1);--line:light-dark(#d9dce1,#252a32);
+--track:light-dark(#e1e4e8,#222730);--acc:#ff4f00;
+--c1:light-dark(#e0532a,#ff7d55);--c1b:light-dark(#f59a3c,#ffb36b);
+--c2:light-dark(#0a7fd1,#45b6ff);--c2b:light-dark(#22b2c8,#7fe3ff);
+--c3:light-dark(#c78600,#ffc53d);--c3b:light-dark(#e2b400,#fff08a);
+--glow:light-dark(rgba(255,120,60,.10),rgba(255,110,60,.14));--glow2:light-dark(rgba(40,150,255,.08),rgba(60,170,255,.10))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Geist,-apple-system,"Helvetica Neue",sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+html.pop,html.pop body{background:transparent;overflow:hidden}
+.shell{min-height:100%;max-width:560px;margin:0 auto;position:relative;
+  background:radial-gradient(90% 55% at 15% 0%,var(--glow),transparent 70%),radial-gradient(80% 50% at 100% 10%,var(--glow2),transparent 70%),var(--bg)}
+html.pop .shell{height:100%;min-height:0;overflow-y:auto;border-radius:16px;border:1px solid var(--line)}
+.num{font-variant-numeric:tabular-nums}
+header{app-region:drag;display:flex;align-items:center;gap:10px;padding:14px 16px 4px}
+html.win header{padding-left:84px;min-height:48px}
+header h1{font-size:14px;font-weight:600;margin:0}
+header .st{margin-left:auto;font-size:12px;color:var(--dim);display:flex;align-items:center;gap:8px}
+header button{app-region:no-drag}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--dim);flex:none}
+.dot.ok{background:#2fd27a;box-shadow:0 0 8px #2fd27a}.dot.busy{background:var(--acc);box-shadow:0 0 8px var(--acc)}
+button,select{font:inherit;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:9px;min-height:32px;padding:0 12px;cursor:pointer}
+button:hover{border-color:var(--dim)}
+button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600;min-height:44px;padding:0 20px}
+.icon{width:32px;padding:0;display:grid;place-items:center;font-size:15px}
+.rings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px 12px 0}
+.ring{text-align:center}
+.ring svg{width:100%;max-width:150px;aspect-ratio:1;display:block;margin:0 auto;overflow:visible}
+.ring .val{font-size:30px;font-weight:300;letter-spacing:-.03em;fill:var(--ink)}
+.ring .unit{font-size:10px;fill:var(--dim);letter-spacing:.02em}
+.ring .arc{transition:stroke-dasharray .9s cubic-bezier(.2,.8,.2,1)}
+.ring h2{font-size:14px;font-weight:600;margin:6px 0 0}
+.ring p{margin:1px 0 0;font-size:12px;color:var(--dim);line-height:1.35}
+.modes{display:flex;justify-content:center;margin:14px auto 4px;gap:2px;padding:3px;background:var(--panel2);border:1px solid var(--line);border-radius:11px;width:max-content;max-width:calc(100% - 24px)}
+.modes button{border:0;background:none;min-height:30px;border-radius:8px;color:var(--dim);font-size:12px;padding:0 12px}
+.modes button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:600}
+main{padding:10px 12px 14px;display:grid;gap:8px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.card h3{margin:0;font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px}
+.card h3 i{width:8px;height:8px;border-radius:50%;flex:none}
+.card h3 small{margin-left:auto;font-weight:400;color:var(--dim);font-size:12px}
+.row{display:grid;grid-template-columns:minmax(0,7.5em) minmax(0,1fr) auto;gap:10px;align-items:center;margin-top:9px;font-size:12px}
+.row .nm{color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar{height:6px;border-radius:99px;background:var(--track);overflow:hidden}
+.bar b{display:block;height:100%;border-radius:99px;transition:width .9s cubic-bezier(.2,.8,.2,1)}
+.row .rt{text-align:right;white-space:nowrap}
+.row .rt em{font-style:normal;color:var(--dim);margin-left:6px}
+.note{margin:9px 0 0;font-size:12px;color:var(--dim)}
+.err{margin:8px 0 0;font-size:12px;color:var(--c1)}
+.gate{margin:12px 16px 0;padding:14px;text-align:center;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.gate p{color:var(--dim);margin:0 0 12px;font-size:13px}
+.gate[hidden],[hidden]{display:none!important}
+details.card summary{cursor:pointer;font-size:13px;font-weight:600;list-style:none;display:flex;align-items:center}
+details.card summary::after{content:"›";margin-left:auto;color:var(--dim);transition:transform .2s}
+details[open].card summary::after{transform:rotate(90deg)}
+.opts{display:grid;gap:8px;margin-top:10px;font-size:12px;color:var(--dim)}
+.opts label{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.opts select{min-height:30px;font-size:12px}
+.sample{text-align:center;font-size:12px;color:var(--dim);margin:6px 16px 0}
+@media(prefers-reduced-motion:reduce){.ring .arc,.bar b{transition:none}}
+</style>
+</head>
+<body>
+<div class="shell">
+<header>
+  <h1>Agent quota</h1>
+  <div class="st"><span class="dot" id="dot"></span><span id="status" class="num">Starting</span>
+    <button class="icon" id="refresh" title="Refresh now" aria-label="Refresh now">↻</button></div>
+</header>
+
+<div class="gate" id="gate" hidden>
+  <p id="gate-msg"></p>
+  <button class="pri" id="gate-btn"></button>
+</div>
+<p class="sample" id="sample" hidden>Sample numbers. Install the app and allow access to see yours.</p>
+
+<section class="rings" id="rings"></section>
+<div class="modes" role="group" aria-label="Which limit to show">
+  <button id="m-tight" data-m="tight">Tightest</button>
+  <button id="m-5h" data-m="5h">5-hour</button>
+  <button id="m-week" data-m="week">Weekly</button>
+</div>
+
+<main>
+  <div id="cards"></div>
+  <details class="card" id="settings">
+    <summary>Settings</summary>
+    <div class="opts">
+      <label for="every">Auto refresh
+        <select id="every"><option value="1">Every 1 min</option><option value="2">Every 2 min</option><option value="5">Every 5 min</option><option value="15">Every 15 min</option></select></label>
+      <label for="alert">Notify when remaining drops below
+        <select id="alert"><option value="0">Off</option><option value="10">10%</option><option value="20">20%</option><option value="30">30%</option></select></label>
+      <label for="title">Menu bar shows
+        <select id="title"><option value="icon">Icon only</option><option value="nums">Icon + numbers</option></select></label>
+    </div>
+    <p class="note">Everything is read on this Mac and nothing is uploaded. Claude: usage the Claude desktop app records every ~15 min. Codex: your latest session log. Antigravity: asked live while it is open.</p>
+  </details>
+</main>
+</div>
+
+<script type="text/plain" id="collector">/*COLLECTOR*/</script>
+
+<script type="module">
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const AGENTS = [
+  {k:"claude", n:"Claude", c:"--c1", c2:"--c1b", t:"C"},
+  {k:"codex", n:"Codex", c:"--c2", c2:"--c2b", t:"X"},
+  {k:"antigravity", n:"Antigravity", c:"--c3", c2:"--c3b", t:"A"},
+];
+const MODE_NAME = {tight:"tightest", "5h":"5-hour", week:"weekly"};
+const store = {
+  get(k, d){ try { const v = localStorage.getItem("aq:" + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v){ try { localStorage.setItem("aq:" + k, JSON.stringify(v)); } catch {} },
+};
+let mode = store.get("mode", "tight");
+let every = store.get("every", 2);
+let alertAt = store.get("alert", 20);
+let titleMode = store.get("title", "icon");
+let data = null, desk = null, live = false, timer = null, busy = false, trayOn = false, popover = false, shown = true;
+const alerted = {};
+
+const now = () => Date.now() / 1000;
+const left = w => Math.max(0, Math.min(100, 100 - (w.used ?? 0)));
+const dur = s => {
+  if (s <= 0) return "resetting";
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
+};
+const ago = t => { const s = now() - t; return s < 90 ? "just now" : s < 5400 ? `${Math.round(s/60)} min ago` : s < 172800 ? `${Math.round(s/3600)} h ago` : `${Math.round(s/86400)} d ago`; };
+const winLabel = w => w.name === "5h" ? "5-hour" : w.name === "week" ? "Weekly" : w.name.replace(/^week /, "Weekly ");
+
+function pick(r){
+  if (!r?.ok || !r.windows?.length) return null;
+  const ws = r.windows;
+  const tight = ws.reduce((a, b) => left(b) < left(a) ? b : a);
+  if (mode === "tight") return tight;
+  const named = ws.filter(w => w.name === mode);
+  if (named.length) return named[0];
+  // Antigravity reports per-model windows that reset about every 5 hours
+  return mode === "5h" && !ws.some(w => w.name === "week") ? tight : null;
+}
+
+function ringSvg(a, w, r){
+  const pct = w ? left(w) : 0;
+  const id = "g-" + a.k;
+  const sub = w ? (w.resets_at ? "resets in " + dur(w.resets_at - now()) : (r?.as_of ? "updated " + ago(r.as_of) : "")) : (r?.ok === false ? "no data" : "");
+  return `<div class="ring">
+  <svg viewBox="0 0 120 120" role="img" aria-label="${esc(a.n)} ${Math.round(pct)}% left">
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(${a.c2})"/><stop offset="1" stop-color="var(${a.c})"/></linearGradient></defs>
+    <circle cx="60" cy="60" r="57" fill="none" stroke="var(--line)" stroke-width="1.2" stroke-dasharray="0.6 4.4" pathLength="300"/>
+    <circle cx="60" cy="60" r="47" fill="none" stroke="var(--track)" stroke-width="9"/>
+    <circle class="arc" cx="60" cy="60" r="47" fill="none" stroke="url(#${id})" stroke-width="9" stroke-linecap="round" pathLength="100"
+      stroke-dasharray="${w ? Math.max(pct, 0.5) : 0} 100" transform="rotate(-90 60 60)"/>
+    <text class="val num" x="60" y="64" text-anchor="middle">${w ? Math.round(pct) : "–"}</text>
+    <text class="unit" x="60" y="81" text-anchor="middle">${w ? "% LEFT" : ""}</text>
+  </svg>
+  <h2>${esc(a.n)}</h2>
+  <p>${w ? esc(winLabel(w)) + "<br>" : ""}${esc(sub)}</p>
+</div>`;
+}
+
+function card(a, r){
+  let body;
+  if (!r) body = `<p class="note">Not read yet.</p>`;
+  else if (!r.ok) body = `<p class="err">${esc(r.error || "Could not read")}</p>`;
+  else body = r.windows.map(w => `<div class="row">
+      <span class="nm" title="${esc(winLabel(w))}">${esc(winLabel(w))}</span>
+      <span class="bar"><b style="width:${left(w)}%;background:linear-gradient(90deg,var(${a.c2}),var(${a.c}))"></b></span>
+      <span class="rt num">${Math.round(left(w))}%<em>${w.resets_at ? esc(dur(w.resets_at - now())) : ""}</em></span>
+    </div>`).join("") + (r.note ? `<p class="note">${esc(r.note)}</p>` : "");
+  const upd = r?.as_of ? ago(r.as_of) : "";
+  return `<div class="card" style="margin-bottom:8px"><h3><i style="background:var(${a.c});box-shadow:0 0 8px var(${a.c})"></i>${esc(a.n)}<small>${esc(upd)}</small></h3>${body}</div>`;
+}
+
+function render(){
+  const d = data || {};
+  $("#rings").innerHTML = AGENTS.map(a => ringSvg(a, pick(d[a.k]), d[a.k])).join("");
+  $("#cards").innerHTML = AGENTS.map(a => card(a, d[a.k])).join("");
+  document.querySelectorAll(".modes button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.m === mode)));
+}
+
+function setStatus(text, state){
+  $("#status").textContent = text;
+  $("#dot").className = "dot" + (state ? " " + state : "");
+}
+
+const SAMPLE = () => ({
+  collected_at: now(),
+  claude: {ok:true, as_of: now() - 600, windows:[{name:"5h", used:38}, {name:"week", used:61}], note:"Sample numbers"},
+  codex: {ok:true, as_of: now() - 3600, windows:[{name:"5h", used:22, resets_at: now() + 9000}, {name:"week", used:47, resets_at: now() + 300000}], note:"Sample numbers"},
+  antigravity: {ok:true, as_of: now(), windows:[{name:"Gemini Neon", used:12, resets_at: now() + 12000}, {name:"Claude Opus 5.5", used:70, resets_at: now() + 12000}], note:"Sample numbers"},
+});
+
+// ---------- icons ----------
+// Follows the system theme, like other Mac apps' icons.
+const darkMQ = matchMedia("(prefers-color-scheme: dark)");
+const isDark = () => darkMQ.matches;
+
+function appIcon(){
+  const size = 256, cv = document.createElement("canvas"); cv.width = cv.height = size;
+  const g = cv.getContext("2d"), dark = isDark();
+  const bg = g.createLinearGradient(0, 0, size, size);
+  if (dark){ bg.addColorStop(0, "#262b34"); bg.addColorStop(1, "#0a0c0f"); }
+  else { bg.addColorStop(0, "#ffffff"); bg.addColorStop(1, "#dfe3e8"); }
+  g.fillStyle = bg; g.beginPath(); g.roundRect(16, 16, 224, 224, 52); g.fill();
+  if (!dark){ g.strokeStyle = "rgba(0,0,0,.08)"; g.lineWidth = 2; g.stroke(); }
+  const cols = dark
+    ? [["#ff7d55","#ffb36b"], ["#45b6ff","#7fe3ff"], ["#ffc53d","#fff08a"]]
+    : [["#e0532a","#f59a3c"], ["#0a7fd1","#22b2c8"], ["#c78600","#e9b100"]];
+  [[86, 1.6], [62, 1.25], [38, 0.85]].forEach(([r, frac], i) => {
+    g.lineCap = "round"; g.lineWidth = 18;
+    g.strokeStyle = dark ? "rgba(255,255,255,.08)" : "rgba(0,0,0,.07)"; g.beginPath(); g.arc(128, 128, r, 0, Math.PI*2); g.stroke();
+    const gr = g.createLinearGradient(0, 0, size, size); gr.addColorStop(0, cols[i][1]); gr.addColorStop(1, cols[i][0]);
+    g.strokeStyle = gr; g.beginPath(); g.arc(128, 128, r, -Math.PI/2, -Math.PI/2 + Math.PI*2*frac/2); g.stroke();
+  });
+  return cv.toDataURL("image/png");
+}
+
+// Menu bar icon: three coloured concentric arcs, each as long as that agent's remaining share.
+function trayIcon(){
+  const size = 54, cv = document.createElement("canvas"); cv.width = cv.height = size;
+  const g = cv.getContext("2d"), c = size / 2, dark = isDark();
+  const cols = dark
+    ? [["#ffb36b","#ff6a3d"], ["#7fe3ff","#2f9dff"], ["#fff08a","#ffb800"]]
+    : [["#f58a3c","#d9481f"], ["#22b2c8","#0a6fc0"], ["#e9b100","#b87800"]];
+  [[23, 0], [15.5, 1], [8, 2]].forEach(([r, i]) => {
+    const w = live && data ? pick(data[AGENTS[i].k]) : null;
+    const frac = w ? left(w) / 100 : 0;
+    g.lineWidth = 5.2; g.lineCap = "round";
+    g.strokeStyle = dark ? "rgba(255,255,255,.22)" : "rgba(0,0,0,.18)"; g.beginPath(); g.arc(c, c, r, 0, Math.PI*2); g.stroke();
+    if (frac > 0.01){
+      const gr = g.createLinearGradient(0, 0, size, size); gr.addColorStop(0, cols[i][0]); gr.addColorStop(1, cols[i][1]);
+      g.strokeStyle = gr; g.beginPath(); g.arc(c, c, r, -Math.PI/2, -Math.PI/2 + Math.PI*2*frac); g.stroke();
+    }
+  });
+  return cv.toDataURL("image/png");
+}
+
+function trayTitle(){
+  if (titleMode !== "nums" || !data) return undefined;
+  return AGENTS.map(a => { const w = pick(data[a.k]); return a.t + (w ? Math.round(left(w)) : "–"); }).join(" ");
+}
+
+async function togglePanel(){
+  if (!desk) return;
+  try {
+    if (shown && document.hasFocus()) { await desk.window.hide(); shown = false; return; }
+    await desk.window.show(); shown = true;
+    if (popover) desk.window.place({anchor: "top_right", margin: 8}).catch(() => {});
+    refresh();
+  } catch (e) { console.error(e); }
+}
+
+async function updateTray(){
+  if (!desk || !trayOn) return;
+  const tip = AGENTS.map(a => { const w = pick(data?.[a.k]); return `${a.n} ${w ? Math.round(left(w)) + "%" : "–"}`; }).join(" · ");
+  const opts = {icon: trayIcon(), iconIsTemplate: false, toolTip: (live ? tip : "Waiting for access — click to open").slice(0, 100), click: togglePanel};
+  const t = trayTitle(); if (t) opts.title = t;
+  try { await desk.tray.set(opts); } catch (e) { trayOn = false; console.error(e); }
+}
+
+async function maybeNotify(){
+  if (!desk || !alertAt || !data) return;
+  for (const a of AGENTS){
+    const w = pick(data[a.k]); if (!w) continue;
+    const low = left(w) < alertAt;
+    if (low && !alerted[a.k]){
+      alerted[a.k] = true;
+      desk.notification.show({body: `${a.n}: only ${Math.round(left(w))}% of the ${winLabel(w).toLowerCase()} limit left${w.resets_at ? ", resets in " + dur(w.resets_at - now()) : ""}.`}).catch(() => {});
+    } else if (!low) alerted[a.k] = false;
+  }
+}
+
+async function refresh(){
+  if (!live || busy) return;
+  busy = true; setStatus("Reading…", "busy");
+  try {
+    const res = await desk.childProcess.exec("/usr/bin/python3 -", {input: COLLECTOR, timeout: 45000});
+    data = JSON.parse(res.stdout);
+    setStatus("Updated " + new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"}), "ok");
+  } catch (e) {
+    setStatus("Read failed: " + String(e.message || e).slice(0, 50), "");
+  } finally { busy = false; }
+  render(); updateTray(); maybeNotify();
+}
+
+function schedule(){ clearInterval(timer); timer = setInterval(refresh, every * 60000); }
+function setMode(m){ mode = m; store.set("mode", m); render(); updateTray(); }
+
+const COLLECTOR = $("#collector").textContent;
+
+// ---------- controls ----------
+document.querySelectorAll(".modes button").forEach(b => b.addEventListener("click", () => setMode(b.dataset.m)));
+$("#every").value = String(every);
+$("#alert").value = String(alertAt);
+$("#title").value = titleMode;
+$("#every").addEventListener("change", e => { every = +e.target.value; store.set("every", every); schedule(); });
+$("#alert").addEventListener("change", e => { alertAt = +e.target.value; store.set("alert", alertAt); Object.keys(alerted).forEach(k => alerted[k] = false); maybeNotify(); });
+$("#title").addEventListener("change", async e => { titleMode = e.target.value; store.set("title", titleMode); if (desk && trayOn) { await desk.tray.remove().catch(() => {}); updateTray(); } });
+$("#refresh").addEventListener("click", () => live ? refresh() : null);
+setInterval(() => { render(); updateTray(); }, 60000);
+// A popover closes when you click elsewhere, like a native menu bar panel.
+addEventListener("blur", () => { if (popover && live && trayOn) setTimeout(() => { if (!document.hasFocus()) { desk.window.hide().catch(() => {}); shown = false; } }, 150); });
+
+function showSample(){ data = SAMPLE(); $("#sample").hidden = false; render(); }
+function gate(msg, label, onClick){
+  $("#gate").hidden = false; $("#gate-msg").textContent = msg;
+  const b = $("#gate-btn"); b.hidden = !label; b.textContent = label || ""; b.onclick = onClick;
+}
+
+async function startLive(st){
+  $("#gate").hidden = true; $("#sample").hidden = true;
+  live = true; data = null; render();
+  await refresh(); schedule();
+  if (trayOn) { await desk.window.hide().catch(() => {}); shown = false; }
+  else gate("The menu bar icon is off. Turn on “Menu bar” in this app's permissions to use it from the menu bar.", "Open permissions", () => desk.permissions.manage().then(boot).catch(() => {}));
+}
+
+async function boot(){
+  render();
+  desk = await (self.claude?.use?.("desktop") ?? null);
+  if (!desk?.fs){
+    document.documentElement.classList.remove("pop", "win");
+    showSample();
+    const state = await desk?.install?.state().catch(() => "unavailable");
+    if (state === "available") gate("Install this as an app from Claude. It lives in your menu bar and shows how much Claude, Codex and Antigravity quota you have left.", "Install as app", async () => {
+      const r = await desk.install.request().catch(() => "failed");
+      if (r === "failed" || r === "unavailable") $("#gate-msg").textContent = "The install didn't go through. Try “Install as app” from this artifact's menu.";
+    });
+    else if (state === "installed" && desk.install.open) gate("This app is already installed on this computer.", "Open app", () => desk.install.open().catch(() => {}));
+    else gate("This page reads quota on your Mac only as an installed app. Open it in the Claude desktop app and choose Install as app.", "", null);
+    setStatus("Sample", "");
+    return;
+  }
+  desk.app.dock.setIcon(appIcon()).catch(console.error);
+  if (!boot.themed){
+    boot.themed = true;
+    darkMQ.addEventListener("change", () => { desk.app.dock.setIcon(appIcon()).catch(console.error); updateTray(); });
+  }
+  const st = await desk.permissions.state().catch(() => ({}));
+  popover = st.overlay === "granted";
+  document.documentElement.classList.toggle("pop", popover);
+  document.documentElement.classList.toggle("win", !popover);
+  const opts = popover
+    ? {frame: false, transparent: true, alwaysOnTop: true, dragHeight: 0, resizable: false, width: 380, height: 640, hasShadow: true}
+    : {titleBarStyle: "hiddenInset", dragHeight: 48, width: 400, height: 720, minWidth: 340, minHeight: 480};
+  desk.window.setOptions(opts).catch(console.error);
+  // The menu bar icon needs only the menu-bar permission, so it shows even before full access.
+  trayOn = st["menu-bar"] === "granted";
+  if (st["full-access"] === "granted") return startLive(st);
+  live = false; showSample(); setStatus("Waiting for access", "");
+  updateTray();
+  const states = "Permissions now: " + ["full-access", "menu-bar", "notifications", "overlay"].map(k => `${k} ${st[k] || "?"}`).join(", ") + ".";
+  const ask = async () => {
+    try { await desk.permissions.request(["full-access", "menu-bar", "notifications", "overlay"]); }
+    catch (e) { $("#gate-msg").textContent = "Couldn't ask: " + String(e.message || e).slice(0, 80); return; }
+    boot();
+  };
+  if (st["full-access"] === "denied") {
+    gate("Reading quota needs Full access, which is turned off. Turn it back on in this app's permissions. " + states, "Open permissions", () => desk.permissions.manage().then(boot).catch(() => {}));
+  } else if (st["full-access"] === "unavailable") {
+    gate("Full access isn't available yet. Press the button to ask for it; if Claude shows a notice with no Allow button, your organization doesn't permit full access for this app. " + states, "Request access", ask);
+  } else {
+    gate("To show your quota, this app runs a small read-only script on your Mac and puts an icon in the menu bar. " + states, "Allow access", ask);
+  }
+}
+boot().catch(e => setStatus("Start failed: " + String(e.message || e).slice(0, 50), ""));
+}
+</script>
+</body>
+</html>
