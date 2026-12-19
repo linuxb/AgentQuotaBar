@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The popover panel, matching the artifact UI.
+/// The popover panel, matching the artifact UI in a compact layout set in IBM Plex Mono.
 struct PanelView: View {
     @ObservedObject var store: QuotaStore
     @Environment(\.colorScheme) private var scheme
@@ -12,16 +12,16 @@ struct PanelView: View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(spacing: 0) {
                 header(p)
-                HStack(alignment: .top, spacing: 6) {
+                HStack(alignment: .top, spacing: 4) {
                     ForEach(Agent.allCases) { a in RingGauge(store: store, agent: a, p: p) }
                 }
-                .padding(.horizontal, 12).padding(.top, 8)
-                ModePicker(mode: $store.mode, p: p).padding(.top, 14).padding(.bottom, 4)
-                VStack(spacing: 8) {
+                .padding(.horizontal, 10).padding(.top, 6)
+                ModePicker(mode: $store.mode, p: p).padding(.top, 10)
+                VStack(spacing: 6) {
                     ForEach(Agent.allCases) { a in AgentCard(store: store, agent: a, p: p) }
                     SettingsCard(store: store, open: $store.settingsOpen, p: p)
                 }
-                .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 14)
+                .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 10)
             }
             .background(GeometryReader { g in
                 Color.clear.preference(key: HeightKey.self, value: g.size.height)
@@ -29,10 +29,10 @@ struct PanelView: View {
         }
         .onPreferenceChange(HeightKey.self) { h in onHeight(h) }
         .background(background(p))
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(p.line, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(p.line, lineWidth: 1))
         .foregroundStyle(p.ink)
-        .font(.system(size: 14))
+        .font(.plex(11))
     }
 
     private func background(_ p: Palette) -> some View {
@@ -53,22 +53,22 @@ struct PanelView: View {
     }
 
     private func header(_ p: Palette) -> some View {
-        HStack(spacing: 10) {
-            Text("Agent quota").font(.system(size: 14, weight: .semibold))
+        HStack(spacing: 8) {
+            Text("Agent quota").font(.plex(12, .semibold))
             Spacer()
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 let dot: Color = store.status == .ok ? p.ok : store.status == .busy ? p.accent : p.dim
-                Circle().fill(dot).frame(width: 7, height: 7)
-                    .shadow(color: store.status == .idle ? .clear : dot, radius: 4)
-                Text(store.statusText).font(.system(size: 12)).foregroundStyle(p.dim).monospacedDigit()
+                Circle().fill(dot).frame(width: 6, height: 6)
+                    .shadow(color: store.status == .idle ? .clear : dot, radius: 3)
+                Text(store.statusText).font(.plex(10)).foregroundStyle(p.dim)
                 Button { store.refresh() } label: {
-                    Image(systemName: "arrow.clockwise").font(.system(size: 13, weight: .medium))
+                    Image(systemName: "arrow.clockwise").font(.system(size: 11, weight: .medium))
                         .rotationEffect(.degrees(store.status == .busy ? 360 : 0))
                         .animation(store.status == .busy ? .linear(duration: 0.8).repeatForever(autoreverses: false)
                                    : .default, value: store.status == .busy)
-                        .frame(width: 32, height: 32)
-                        .background(RoundedRectangle(cornerRadius: 9).fill(p.panel2))
-                        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(p.line))
+                        .frame(width: 24, height: 24)
+                        .background(RoundedRectangle(cornerRadius: 7).fill(p.panel2))
+                        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(p.line))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -76,7 +76,7 @@ struct PanelView: View {
                 .accessibilityLabel("Refresh now")
             }
         }
-        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 4)
+        .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 2)
     }
 }
 
@@ -91,44 +91,42 @@ struct RingGauge: View {
     @ObservedObject var store: QuotaStore
     let agent: Agent
     let p: Palette
+    static let size: CGFloat = 78
 
     var body: some View {
         let r = store.results[agent]
         let w = store.window(for: agent)
         let pct = w?.left ?? 0
+        let s = Self.size / 120
         VStack(spacing: 0) {
-            GeometryReader { g in
-                let s = min(g.size.width, g.size.height) / 120
-                ZStack {
-                    Circle().stroke(p.line, style: StrokeStyle(lineWidth: 1.2 * s, dash: [0.6 / 300 * 2 * .pi * 57 * s, 4.4 / 300 * 2 * .pi * 57 * s]))
-                        .frame(width: 114 * s, height: 114 * s)
-                    Circle().stroke(p.track, lineWidth: 9 * s).frame(width: 94 * s, height: 94 * s)
-                    Circle()
-                        .trim(from: 0, to: w == nil ? 0 : max(pct, 0.5) / 100)
-                        .stroke(LinearGradient(colors: [p.light(agent), p.main(agent)], startPoint: .topLeading,
-                                               endPoint: .bottomTrailing),
-                                style: StrokeStyle(lineWidth: 9 * s, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                        .frame(width: 94 * s, height: 94 * s)
-                        .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.9), value: pct)
-                    VStack(spacing: 1 * s) {
-                        Text(w.map { "\(Int($0.left.rounded()))" } ?? "–")
-                            .font(.system(size: 30 * s, weight: .light)).tracking(-0.9 * s).monospacedDigit()
-                            .contentTransition(.numericText())
-                        Text(w == nil ? " " : "% LEFT").font(.system(size: 10 * s)).tracking(0.2).foregroundStyle(p.dim)
-                    }
-                    .offset(y: 4 * s)
+            ZStack {
+                Circle().stroke(p.line, style: StrokeStyle(lineWidth: 1.2 * s,
+                                                           dash: [0.6 / 300 * 2 * .pi * 57 * s, 4.4 / 300 * 2 * .pi * 57 * s]))
+                    .frame(width: 114 * s, height: 114 * s)
+                Circle().stroke(p.track, lineWidth: 9 * s).frame(width: 94 * s, height: 94 * s)
+                Circle()
+                    .trim(from: 0, to: w == nil ? 0 : max(pct, 0.5) / 100)
+                    .stroke(LinearGradient(colors: [p.light(agent), p.main(agent)], startPoint: .topLeading,
+                                           endPoint: .bottomTrailing),
+                            style: StrokeStyle(lineWidth: 9 * s, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .frame(width: 94 * s, height: 94 * s)
+                    .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.9), value: pct)
+                VStack(spacing: 0) {
+                    Text(w.map { "\(Int($0.left.rounded()))" } ?? "–")
+                        .font(.plex(21, .light)).tracking(-0.6)
+                        .contentTransition(.numericText())
+                    Text(w == nil ? " " : "% LEFT").font(.plex(7.5)).tracking(0.3).foregroundStyle(p.dim)
                 }
-                .frame(width: g.size.width, height: g.size.height)
+                .offset(y: 2)
             }
-            .aspectRatio(1, contentMode: .fit)
-            .frame(maxWidth: 150)
-            Text(agent.name).font(.system(size: 14, weight: .semibold)).padding(.top, 6)
+            .frame(width: Self.size, height: Self.size)
+            Text(agent.name).font(.plex(11, .semibold)).padding(.top, 4)
             Group {
-                if let w { Text(w.label).lineLimit(1) }
-                Text(subtitle(w, r)).lineLimit(1)
+                if let w { Text(w.label) }
+                Text(subtitle(w, r))
             }
-            .font(.system(size: 12)).foregroundStyle(p.dim).monospacedDigit()
+            .font(.plex(9.5)).foregroundStyle(p.dim).lineLimit(1).minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
@@ -154,19 +152,19 @@ struct ModePicker: View {
             ForEach(DisplayMode.allCases) { m in
                 let on = m == mode
                 Button { withAnimation(.easeOut(duration: 0.15)) { mode = m } } label: {
-                    Text(m.title).font(.system(size: 12, weight: on ? .semibold : .regular))
+                    Text(m.title).font(.plex(10, on ? .semibold : .regular))
                         .foregroundStyle(on ? p.bg : p.dim)
-                        .padding(.horizontal, 12).frame(height: 30)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(on ? p.ink : .clear))
+                        .padding(.horizontal, 10).frame(height: 22)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(on ? p.ink : .clear))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .padding(3)
-        .background(RoundedRectangle(cornerRadius: 11).fill(p.panel2))
-        .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(p.line))
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: 8).fill(p.panel2))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(p.line))
     }
 }
 
@@ -180,35 +178,35 @@ struct AgentCard: View {
     var body: some View {
         let r = store.results[agent]
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                Circle().fill(p.main(agent)).frame(width: 8, height: 8).shadow(color: p.main(agent), radius: 4)
-                Text(agent.name).font(.system(size: 13, weight: .semibold))
+            HStack(spacing: 6) {
+                Circle().fill(p.main(agent)).frame(width: 6, height: 6).shadow(color: p.main(agent), radius: 3)
+                Text(agent.name).font(.plex(11, .semibold))
                 Spacer()
-                if let a = r?.asOf { Text(Fmt.ago(a, now: store.now)).font(.system(size: 12)).foregroundStyle(p.dim) }
+                if let a = r?.asOf { Text(Fmt.ago(a, now: store.now)).font(.plex(9.5)).foregroundStyle(p.dim) }
             }
             if let r {
                 if r.ok {
                     ForEach(r.windows, id: \.name) { w in row(w) }
-                    if let n = r.note { Text(n).font(.system(size: 12)).foregroundStyle(p.dim).padding(.top, 9) }
+                    if let n = r.note { Text(n).font(.plex(9.5)).foregroundStyle(p.dim).padding(.top, 6) }
                 } else {
-                    Text(r.error ?? "Could not read").font(.system(size: 12)).foregroundStyle(p.main(.claude))
-                        .padding(.top, 8)
+                    Text(r.error ?? "Could not read").font(.plex(10)).foregroundStyle(p.main(.claude))
+                        .padding(.top, 6)
                 }
             } else {
-                Text("Not read yet.").font(.system(size: 12)).foregroundStyle(p.dim).padding(.top, 9)
+                Text("Not read yet.").font(.plex(10)).foregroundStyle(p.dim).padding(.top, 6)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, 14).padding(.vertical, 12)
+        .padding(.horizontal, 10).padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14).fill(p.panel))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(p.line))
+        .background(RoundedRectangle(cornerRadius: 10).fill(p.panel))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(p.line))
     }
 
     private func row(_ w: QuotaWindow) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Text(w.label).foregroundStyle(p.dim).lineLimit(1).truncationMode(.tail)
-                .frame(width: 92, alignment: .leading).help(w.label)
+                .frame(width: 100, alignment: .leading).help(w.label)
             GeometryReader { g in
                 ZStack(alignment: .leading) {
                     Capsule().fill(p.track)
@@ -218,17 +216,16 @@ struct AgentCard: View {
                         .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.9), value: w.left)
                 }
             }
-            .frame(height: 6)
-            HStack(spacing: 6) {
-                Text("\(Int(w.left.rounded()))%")
-                if let t = w.resetsAt {
-                    Text(Fmt.duration(t.timeIntervalSince(store.now))).foregroundStyle(p.dim)
-                }
+            .frame(height: 4)
+            HStack(spacing: 5) {
+                Text("\(Int(w.left.rounded()))%").frame(minWidth: 30, alignment: .trailing)
+                Text(w.resetsAt.map { Fmt.duration($0.timeIntervalSince(store.now)) } ?? "")
+                    .foregroundStyle(p.dim).frame(minWidth: 42, alignment: .trailing)
             }
-            .monospacedDigit().lineLimit(1).fixedSize()
+            .lineLimit(1).fixedSize()
         }
-        .font(.system(size: 12))
-        .padding(.top, 9)
+        .font(.plex(10))
+        .padding(.top, 5)
     }
 }
 
@@ -243,9 +240,9 @@ struct SettingsCard: View {
         VStack(alignment: .leading, spacing: 0) {
             Button { withAnimation(.easeOut(duration: 0.2)) { open.toggle() } } label: {
                 HStack {
-                    Text("Settings").font(.system(size: 13, weight: .semibold))
+                    Text("Settings").font(.plex(11, .semibold))
                     Spacer()
-                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold))
+                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(p.dim).rotationEffect(.degrees(open ? 90 : 0))
                 }
                 .contentShape(Rectangle())
@@ -253,44 +250,62 @@ struct SettingsCard: View {
             .buttonStyle(.plain)
 
             if open {
-                VStack(spacing: 8) {
+                VStack(spacing: 4) {
                     option("Auto refresh") {
-                        Picker("", selection: $store.everyMinutes) {
-                            ForEach([1, 2, 5, 15], id: \.self) { Text("Every \($0) min").tag($0) }
-                        }
+                        dropdown(store.everyMinutes, [1, 2, 5, 15], { "Every \($0) min" }) { store.everyMinutes = $0 }
                     }
-                    option("Notify when remaining drops below") {
-                        Picker("", selection: $store.alertBelow) {
-                            Text("Off").tag(0)
-                            ForEach([10, 20, 30], id: \.self) { Text("\($0)%").tag($0) }
-                        }
+                    option("Notify below") {
+                        dropdown(store.alertBelow, [0, 10, 20, 30], { $0 == 0 ? "Off" : "\($0)%" }) { store.alertBelow = $0 }
                     }
                     option("Numbers in menu bar") {
-                        Toggle("", isOn: $store.showNumbers).toggleStyle(.switch).controlSize(.small)
+                        Toggle("", isOn: $store.showNumbers).toggleStyle(.switch).controlSize(.mini).labelsHidden()
                     }
                     option("Open at login") {
                         Toggle("", isOn: Binding(get: { store.launchAtLogin }, set: { store.setLaunchAtLogin($0) }))
-                            .toggleStyle(.switch).controlSize(.small)
+                            .toggleStyle(.switch).controlSize(.mini).labelsHidden()
                     }
                 }
-                .padding(.top, 10)
+                .padding(.top, 6)
                 Text("Everything is read on this Mac and nothing is uploaded. Claude: usage the Claude desktop app records every ~15 min. Codex: your latest session log. Antigravity: asked live while it is open.")
-                    .font(.system(size: 12)).foregroundStyle(p.dim).fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 9)
+                    .font(.plex(9.5)).foregroundStyle(p.dim).fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 6)
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 12)
+        .padding(.horizontal, 10).padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14).fill(p.panel))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(p.line))
+        .background(RoundedRectangle(cornerRadius: 10).fill(p.panel))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(p.line))
     }
 
     private func option<C: View>(_ label: String, @ViewBuilder control: () -> C) -> some View {
-        HStack(spacing: 10) {
-            Text(label).font(.system(size: 12)).foregroundStyle(p.dim)
+        HStack(spacing: 8) {
+            Text(label).font(.plex(10)).foregroundStyle(p.dim)
             Spacer(minLength: 0)
-            control().labelsHidden().pickerStyle(.menu).controlSize(.small).fixedSize()
+            control()
         }
-        .frame(minHeight: 26)
+        .frame(minHeight: 22)
+    }
+
+    /// A select-like dropdown drawn in Plex Mono (a native Picker would use the system font).
+    private func dropdown(_ value: Int, _ values: [Int], _ title: @escaping (Int) -> String,
+                          set: @escaping (Int) -> Void) -> some View {
+        Menu {
+            ForEach(values, id: \.self) { v in
+                Button { set(v) } label: { if v == value { Label(title(v), systemImage: "checkmark") } else { Text(title(v)) } }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(title(value)).font(.plex(10)).foregroundStyle(p.ink)
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 7, weight: .semibold)).foregroundStyle(p.dim)
+            }
+            .padding(.horizontal, 7).frame(height: 20)
+            .background(RoundedRectangle(cornerRadius: 6).fill(p.panel2))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(p.line))
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
     }
 }

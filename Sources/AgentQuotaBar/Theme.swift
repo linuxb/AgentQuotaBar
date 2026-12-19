@@ -1,3 +1,5 @@
+import AppKit
+import CoreText
 import SwiftUI
 
 extension Color {
@@ -36,5 +38,38 @@ struct Palette {
             .codex: (Color(hex: d ? 0x45b6ff : 0x0a7fd1), Color(hex: d ? 0x7fe3ff : 0x22b2c8)),
             .antigravity: (Color(hex: d ? 0xffc53d : 0xc78600), Color(hex: d ? 0xfff08a : 0xe2b400)),
         ]
+    }
+}
+
+/// IBM Plex Mono, bundled in Contents/Resources/Fonts and registered at launch.
+enum Plex {
+    enum Weight { case light, regular, medium, semibold }
+
+    static func name(_ w: Weight) -> String {
+        switch w {
+        case .light: "IBMPlexMono-Light"
+        case .regular: "IBMPlexMono"
+        case .medium: "IBMPlexMono-Medium"
+        case .semibold: "IBMPlexMono-SemiBold"
+        }
+    }
+
+    /// Registers the bundled font files for this process only.
+    static func register() {
+        guard let dir = Bundle.main.resourceURL?.appendingPathComponent("Fonts"),
+              let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else { return }
+        for f in files where f.pathExtension == "ttf" {
+            CTFontManagerRegisterFontsForURL(f as CFURL, .process, nil)
+        }
+    }
+
+    static func nsFont(_ size: CGFloat, _ w: Weight = .regular) -> NSFont {
+        NSFont(name: name(w), size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
+    }
+}
+
+extension Font {
+    static func plex(_ size: CGFloat, _ w: Plex.Weight = .regular) -> Font {
+        .custom(Plex.name(w), fixedSize: size)
     }
 }

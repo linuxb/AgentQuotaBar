@@ -7,7 +7,7 @@ final class PanelWindow: NSPanel {
     override var canBecomeKey: Bool { true }
 
     init(content: NSView) {
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 380, height: 600),
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 320, height: 520),
                    styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView],
                    backing: .buffered, defer: false)
         isOpaque = false
@@ -26,10 +26,10 @@ final class PanelWindow: NSPanel {
 
 @MainActor
 final class PanelController {
-    static let width: CGFloat = 380
+    static let width: CGFloat = 320
     private let panel: PanelWindow
     private let hosting: NSHostingView<PanelView>
-    private var contentHeight: CGFloat = 600
+    private var contentHeight: CGFloat = 520
     private var monitor: Any?
     private weak var anchor: NSStatusBarButton?
 

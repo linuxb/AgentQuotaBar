@@ -58,7 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         button.image = img
         if store.showNumbers {
             button.attributedTitle = NSAttributedString(string: " " + store.menuBarText, attributes: [
-                .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
+                .font: Plex.nsFont(11, .medium),
             ])
         } else {
             button.title = ""

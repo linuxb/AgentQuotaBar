@@ -43,7 +43,7 @@ enum Snapshot {
                 iv.image = icon
                 bar.addSubview(iv)
                 let label = NSTextField(labelWithString: store.menuBarText)
-                label.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+                label.font = Plex.nsFont(11, .medium)
                 label.textColor = name == "dark" ? .white : .black
                 label.frame = NSRect(x: 28, y: 4, width: 120, height: 16)
                 bar.addSubview(label)

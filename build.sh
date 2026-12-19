@@ -15,6 +15,7 @@ rm -rf "$APP" build/AppIcon.iconset
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/AgentQuotaBar" "$APP/Contents/MacOS/"
 cp Resources/Info.plist "$APP/Contents/"
+cp -R Resources/Fonts "$APP/Contents/Resources/"
 
 # Bundle icon: aluminium tile (Finder can't switch icons by appearance without Xcode's actool);
 # the running app swaps to the graphite tile in dark mode.

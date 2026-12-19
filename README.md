@@ -9,6 +9,7 @@ A macOS menu bar app that shows how much usage quota is left in **Claude**, **Co
   open at login).
 - **Right click**: a native menu with each agent's remaining share, Refresh now, Show panel,
   the "Menu bar shows" choice and Quit.
+- Set in IBM Plex Mono, bundled in the app (SIL Open Font License, `Resources/Fonts/OFL.txt`).
 - Follows macOS light and dark mode (panel, menu bar icon and app icon). No Dock icon.
 - Sends a notification once each time an agent's selected window drops below the alert threshold.
 
@@ -48,6 +49,7 @@ view shows no data for it.
 - `Sources/AgentQuotaBar/AppDelegate.swift`, `PanelWindow.swift` — status item, menu, popover-style panel
 - `Sources/QuotaArt/RingArt.swift` — ring drawing shared by the menu bar icon and the app icon
 - `Tools/MakeIcon` — renders `AppIcon.icns` at build time
+- `Resources/Fonts` — IBM Plex Mono Light / Regular / Medium / SemiBold, registered at launch
 
 The Finder icon is the aluminium version, since switching a bundle icon by appearance needs Xcode's asset
 compiler; the running app switches to the graphite version in dark mode.

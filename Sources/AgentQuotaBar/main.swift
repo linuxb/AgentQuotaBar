@@ -2,6 +2,7 @@ import AppKit
 
 let app = NSApplication.shared
 let args = CommandLine.arguments
+Plex.register()
 if let i = args.firstIndex(of: "--snapshot"), i + 1 < args.count {
     MainActor.assumeIsolated { Snapshot.run(dir: args[i + 1], settingsOpen: args.contains("--settings")) }
     app.setActivationPolicy(.prohibited)
