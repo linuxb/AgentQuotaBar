@@ -39,10 +39,9 @@ Everything is read on this Mac. Nothing is uploaded and no login credentials are
 |---|---|
 | Claude | `~/Library/Application Support/Claude/plan-usage-history.json`, which the Claude desktop app writes about every 15 min while it runs. The newest sample gives the 5-hour (`u.fh`) and weekly (`u.sd`) usage. If that sample is older than 5 hours the 5-hour window counts as unused. No reset time is available. |
 | Codex | The newest `~/.codex/sessions/**/*.jsonl` line with `"rate_limits"`: `primary` is the 5-hour window, `secondary` the weekly one. A window whose `resets_at` has passed counts as unused. Updates when you use Codex. |
-| Antigravity | Asked live from its local language server: the port and CSRF token come from `~/.gemini/antigravity/daemon/hub_*.json`, then `GetUserStatus` is called on `127.0.0.1` (its self-signed certificate is trusted for 127.0.0.1 only). Only Gemini models are shown, grouped by model family and keeping the most-used model per family. Only works while Antigravity is open. |
+| Antigravity | Asked live from its local language server: the port and CSRF token come from `~/.gemini/antigravity/daemon/hub_*.json`, then the read-only `RetrieveUserQuotaSummary` and `GetUserStatus` calls go to `127.0.0.1` (its self-signed certificate is trusted for 127.0.0.1 only). The quota summary gives the Gemini group's shared 5-hour and weekly limits; the plan name comes from the user status. Builds without the summary fall back to per-model quota (5-hour only). Only Gemini models are shown. Only works while Antigravity is open. |
 
-"Tightest" shows each agent's window with the least left. Antigravity has no weekly window, so the Weekly
-view shows no data for it.
+"Tightest" shows each agent's window with the least left.
 
 ## Layout
 

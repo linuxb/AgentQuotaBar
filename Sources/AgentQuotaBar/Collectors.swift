@@ -96,57 +96,87 @@ enum Collectors {
                 let b = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
                 return a > b
             }
-        var targets: [(URL, String)] = []
+        var servers: [(base: String, csrf: String)] = []
         for f in files {
             guard let d = try? Data(contentsOf: f),
                   let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
                   let csrf = o["csrfToken"] as? String, !csrf.isEmpty,
                   let pid = num(o["pid"]), kill(pid_t(pid), 0) == 0 else { continue }
-            let path = "/exa.language_server_pb.LanguageServerService/GetUserStatus"
-            if let port = num(o["httpsPort"]), let u = URL(string: "https://127.0.0.1:\(Int(port))\(path)") {
-                targets.append((u, csrf))
-            }
-            if let port = num(o["httpPort"]), let u = URL(string: "http://127.0.0.1:\(Int(port))\(path)") {
-                targets.append((u, csrf))
-            }
+            if let port = num(o["httpsPort"]) { servers.append(("https://127.0.0.1:\(Int(port))", csrf)) }
+            if let port = num(o["httpPort"]) { servers.append(("http://127.0.0.1:\(Int(port))", csrf)) }
         }
-        guard !targets.isEmpty else { return .fail("Antigravity is not running (open it to see its quota)") }
+        guard !servers.isEmpty else { return .fail("Antigravity is not running (open it to see its quota)") }
 
-        let body = try! JSONSerialization.data(withJSONObject:
-            ["metadata": ["ideName": "antigravity", "extensionName": "antigravity", "locale": "en"]])
         let session = URLSession(configuration: .ephemeral, delegate: LocalhostTrust(), delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
 
-        for (url, csrf) in targets {
-            var req = URLRequest(url: url, timeoutInterval: 4)
-            req.httpMethod = "POST"
-            req.httpBody = body
-            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.setValue("1", forHTTPHeaderField: "Connect-Protocol-Version")
-            req.setValue(csrf, forHTTPHeaderField: "X-Codeium-Csrf-Token")
-            guard let (data, resp) = try? await session.data(for: req),
-                  (resp as? HTTPURLResponse)?.statusCode == 200,
-                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
-            let status = obj["userStatus"] as? [String: Any] ?? [:]
-            let cfgs = ((status["cascadeModelConfigData"] as? [String: Any])?["clientModelConfigs"] as? [[String: Any]]) ?? []
-            var fams: [String: QuotaWindow] = [:]
-            for c in cfgs {
-                guard let q = c["quotaInfo"] as? [String: Any] else { continue }
-                let used = num(q["remainingFraction"]).map { (1 - $0) * 100 } ?? 100
-                let fam = familyName(c["label"] as? String ?? "model")
-                // Only Gemini models are shown; other models in Antigravity (Claude, GPT, …) are skipped.
-                guard fam.localizedCaseInsensitiveContains("gemini") else { continue }
-                if let w = QuotaWindow.make(fam, used: used, resetsAt: iso(q["resetTime"] as? String), now: now),
-                   fams[fam].map({ w.used > $0.used }) ?? true {
-                    fams[fam] = w
+        /// POSTs a read-only LanguageServerService call to the first server that answers.
+        func call(_ method: String) async -> [String: Any]? {
+            let body = try! JSONSerialization.data(withJSONObject:
+                ["metadata": ["ideName": "antigravity", "extensionName": "antigravity", "locale": "en"]])
+            for (base, csrf) in servers {
+                guard let url = URL(string: base + "/exa.language_server_pb.LanguageServerService/" + method) else { continue }
+                var req = URLRequest(url: url, timeoutInterval: 4)
+                req.httpMethod = "POST"
+                req.httpBody = body
+                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                req.setValue("1", forHTTPHeaderField: "Connect-Protocol-Version")
+                req.setValue(csrf, forHTTPHeaderField: "X-Codeium-Csrf-Token")
+                if let (data, resp) = try? await session.data(for: req),
+                   (resp as? HTTPURLResponse)?.statusCode == 200,
+                   let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                    return obj
                 }
             }
-            let models = fams.values.sorted { $0.used != $1.used ? $0.used > $1.used : $0.name < $1.name }
-            if !models.isEmpty {
-                let plan = ((status["planStatus"] as? [String: Any])?["planInfo"] as? [String: Any])?["planName"] as? String
-                return AgentResult(ok: true, windows: models, asOf: now, note: plan.map { "Plan: " + $0 })
+            return nil
+        }
+
+        async let summary = call("RetrieveUserQuotaSummary")
+        async let user = call("GetUserStatus")
+        let status = await user?["userStatus"] as? [String: Any] ?? [:]
+        let plan = ((status["planStatus"] as? [String: Any])?["planInfo"] as? [String: Any])?["planName"] as? String
+        let note = plan.map { "Plan: " + $0 }
+
+        // Preferred: the quota summary, where Gemini models share one 5-hour and one weekly bucket.
+        let groups = ((await summary)?["response"] as? [String: Any])?["groups"] as? [[String: Any]] ?? []
+        if let gemini = groups.first(where: { ($0["displayName"] as? String ?? "").localizedCaseInsensitiveContains("gemini") }) {
+            var ws: [QuotaWindow] = []
+            for b in gemini["buckets"] as? [[String: Any]] ?? [] {
+                let window = (b["window"] as? String ?? "").lowercased()
+                let (name, minutes): (String, Int)
+                switch window {
+                case "5h": (name, minutes) = ("5h", 300)
+                case "weekly", "week": (name, minutes) = ("week", 10080)
+                default: continue
+                }
+                let used = num(b["remainingFraction"]).map { (1 - $0) * 100 } ?? 100
+                if let w = QuotaWindow.make(name, used: used, resetsAt: iso(b["resetTime"] as? String),
+                                            minutes: minutes, now: now) {
+                    ws.append(w)
+                }
+            }
+            if !ws.isEmpty {
+                ws.sort { $0.name == "5h" && $1.name != "5h" }
+                return AgentResult(ok: true, windows: ws, asOf: now, note: note)
             }
         }
+
+        // Fallback for builds without the summary: per-model quota (the 5-hour limit only).
+        let cfgs = ((status["cascadeModelConfigData"] as? [String: Any])?["clientModelConfigs"] as? [[String: Any]]) ?? []
+        var fams: [String: QuotaWindow] = [:]
+        for c in cfgs {
+            guard let q = c["quotaInfo"] as? [String: Any] else { continue }
+            let used = num(q["remainingFraction"]).map { (1 - $0) * 100 } ?? 100
+            let fam = familyName(c["label"] as? String ?? "model")
+            // Only Gemini models are shown; other models in Antigravity (Claude, GPT, …) are skipped.
+            guard fam.localizedCaseInsensitiveContains("gemini") else { continue }
+            if let w = QuotaWindow.make(fam, used: used, resetsAt: iso(q["resetTime"] as? String), now: now),
+               fams[fam].map({ w.used > $0.used }) ?? true {
+                fams[fam] = w
+            }
+        }
+        let models = fams.values.sorted { $0.used != $1.used ? $0.used > $1.used : $0.name < $1.name }
+        if !models.isEmpty { return AgentResult(ok: true, windows: models, asOf: now, note: note) }
         return .fail("Antigravity is running but did not report Gemini quota")
     }
 
