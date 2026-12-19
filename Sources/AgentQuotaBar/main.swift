@@ -2,9 +2,10 @@ import AppKit
 
 let app = NSApplication.shared
 let args = CommandLine.arguments
-Plex.register()
+Typeface.register()
 if let i = args.firstIndex(of: "--snapshot"), i + 1 < args.count {
-    MainActor.assumeIsolated { Snapshot.run(dir: args[i + 1], settingsOpen: args.contains("--settings")) }
+    MainActor.assumeIsolated { Snapshot.run(dir: args[i + 1], settingsOpen: args.contains("--settings"),
+                               font: args.firstIndex(of: "--font").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }) }
     app.setActivationPolicy(.prohibited)
     app.run()
 } else {

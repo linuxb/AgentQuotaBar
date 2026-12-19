@@ -1,15 +1,34 @@
 import SwiftUI
 
-/// The popover panel, matching the artifact UI in a compact layout set in IBM Plex Mono.
+/// The popover panel, matching the artifact UI in a compact layout, set in the user's chosen font.
 struct PanelView: View {
+    @Environment(\.typo) private var t
     @ObservedObject var store: QuotaStore
     @Environment(\.colorScheme) private var scheme
     /// Reports the natural content height so the panel can size itself.
     var onHeight: (CGFloat) -> Void = { _ in }
+    /// Off for offscreen snapshots, which can't render a ScrollView.
+    var scrollable = true
 
     var body: some View {
         let p = Palette(scheme)
-        ScrollView(.vertical, showsIndicators: false) {
+        Group {
+            if scrollable {
+                ScrollView(.vertical, showsIndicators: false) { content(p) }
+            } else {
+                content(p)
+            }
+        }
+        .onPreferenceChange(HeightKey.self) { h in onHeight(h) }
+        .background(background(p))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(p.line, lineWidth: 1))
+        .foregroundStyle(p.ink)
+        .font(typo(11))
+        .environment(\.typo, typo)
+    }
+
+    private func content(_ p: Palette) -> some View {
             VStack(spacing: 0) {
                 header(p)
                 HStack(alignment: .top, spacing: 4) {
@@ -26,14 +45,9 @@ struct PanelView: View {
             .background(GeometryReader { g in
                 Color.clear.preference(key: HeightKey.self, value: g.size.height)
             })
-        }
-        .onPreferenceChange(HeightKey.self) { h in onHeight(h) }
-        .background(background(p))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(p.line, lineWidth: 1))
-        .foregroundStyle(p.ink)
-        .font(.plex(11))
     }
+
+    private var typo: Typo { Typo(family: store.fontFamily) }
 
     private func background(_ p: Palette) -> some View {
         GeometryReader { g in
@@ -54,13 +68,13 @@ struct PanelView: View {
 
     private func header(_ p: Palette) -> some View {
         HStack(spacing: 8) {
-            Text("Agent quota").font(.plex(12, .semibold))
+            Text("Agent quota").font(typo(12, .semibold))
             Spacer()
             HStack(spacing: 6) {
                 let dot: Color = store.status == .ok ? p.ok : store.status == .busy ? p.accent : p.dim
                 Circle().fill(dot).frame(width: 6, height: 6)
                     .shadow(color: store.status == .idle ? .clear : dot, radius: 3)
-                Text(store.statusText).font(.plex(10)).foregroundStyle(p.dim)
+                Text(store.statusText).font(typo(10)).foregroundStyle(p.dim)
                 Button { store.refresh() } label: {
                     Image(systemName: "arrow.clockwise").font(.system(size: 11, weight: .medium))
                         .rotationEffect(.degrees(store.status == .busy ? 360 : 0))
@@ -88,6 +102,7 @@ private struct HeightKey: PreferenceKey {
 // MARK: ring gauge
 
 struct RingGauge: View {
+    @Environment(\.typo) private var t
     @ObservedObject var store: QuotaStore
     let agent: Agent
     let p: Palette
@@ -114,19 +129,19 @@ struct RingGauge: View {
                     .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.9), value: pct)
                 VStack(spacing: 0) {
                     Text(w.map { "\(Int($0.left.rounded()))" } ?? "–")
-                        .font(.plex(21, .light)).tracking(-0.6)
+                        .font(t(21, .light)).tracking(-0.6)
                         .contentTransition(.numericText())
-                    Text(w == nil ? " " : "% LEFT").font(.plex(7.5)).tracking(0.3).foregroundStyle(p.dim)
+                    Text(w == nil ? " " : "% LEFT").font(t(7.5)).tracking(0.3).foregroundStyle(p.dim)
                 }
                 .offset(y: 2)
             }
             .frame(width: Self.size, height: Self.size)
-            Text(agent.name).font(.plex(11, .semibold)).padding(.top, 4)
+            Text(agent.name).font(t(11, .semibold)).padding(.top, 4)
             Group {
                 if let w { Text(w.label) }
                 Text(subtitle(w, r))
             }
-            .font(.plex(9.5)).foregroundStyle(p.dim).lineLimit(1).minimumScaleFactor(0.8)
+            .font(t(9.5)).foregroundStyle(p.dim).lineLimit(1).minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
@@ -144,6 +159,7 @@ struct RingGauge: View {
 // MARK: mode toggle
 
 struct ModePicker: View {
+    @Environment(\.typo) private var t
     @Binding var mode: DisplayMode
     let p: Palette
 
@@ -152,7 +168,7 @@ struct ModePicker: View {
             ForEach(DisplayMode.allCases) { m in
                 let on = m == mode
                 Button { withAnimation(.easeOut(duration: 0.15)) { mode = m } } label: {
-                    Text(m.title).font(.plex(10, on ? .semibold : .regular))
+                    Text(m.title).font(t(10, on ? .semibold : .regular))
                         .foregroundStyle(on ? p.bg : p.dim)
                         .padding(.horizontal, 10).frame(height: 22)
                         .background(RoundedRectangle(cornerRadius: 6).fill(on ? p.ink : .clear))
@@ -171,6 +187,7 @@ struct ModePicker: View {
 // MARK: agent card
 
 struct AgentCard: View {
+    @Environment(\.typo) private var t
     @ObservedObject var store: QuotaStore
     let agent: Agent
     let p: Palette
@@ -180,20 +197,20 @@ struct AgentCard: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 Circle().fill(p.main(agent)).frame(width: 6, height: 6).shadow(color: p.main(agent), radius: 3)
-                Text(agent.name).font(.plex(11, .semibold))
+                Text(agent.name).font(t(11, .semibold))
                 Spacer()
-                if let a = r?.asOf { Text(Fmt.ago(a, now: store.now)).font(.plex(9.5)).foregroundStyle(p.dim) }
+                if let a = r?.asOf { Text(Fmt.ago(a, now: store.now)).font(t(9.5)).foregroundStyle(p.dim) }
             }
             if let r {
                 if r.ok {
                     ForEach(r.windows, id: \.name) { w in row(w) }
-                    if let n = r.note { Text(n).font(.plex(9.5)).foregroundStyle(p.dim).padding(.top, 6) }
+                    if let n = r.note { Text(n).font(t(9.5)).foregroundStyle(p.dim).padding(.top, 6) }
                 } else {
-                    Text(r.error ?? "Could not read").font(.plex(10)).foregroundStyle(p.main(.claude))
+                    Text(r.error ?? "Could not read").font(t(10)).foregroundStyle(p.main(.claude))
                         .padding(.top, 6)
                 }
             } else {
-                Text("Not read yet.").font(.plex(10)).foregroundStyle(p.dim).padding(.top, 6)
+                Text("Not read yet.").font(t(10)).foregroundStyle(p.dim).padding(.top, 6)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -224,7 +241,7 @@ struct AgentCard: View {
             }
             .lineLimit(1).fixedSize()
         }
-        .font(.plex(10))
+        .font(t(10))
         .padding(.top, 5)
     }
 }
@@ -232,6 +249,7 @@ struct AgentCard: View {
 // MARK: settings
 
 struct SettingsCard: View {
+    @Environment(\.typo) private var t
     @ObservedObject var store: QuotaStore
     @Binding var open: Bool
     let p: Palette
@@ -240,7 +258,7 @@ struct SettingsCard: View {
         VStack(alignment: .leading, spacing: 0) {
             Button { withAnimation(.easeOut(duration: 0.2)) { open.toggle() } } label: {
                 HStack {
-                    Text("Settings").font(.plex(11, .semibold))
+                    Text("Settings").font(t(11, .semibold))
                     Spacer()
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(p.dim).rotationEffect(.degrees(open ? 90 : 0))
@@ -251,6 +269,7 @@ struct SettingsCard: View {
 
             if open {
                 VStack(spacing: 4) {
+                    option("Font") { fontMenu }
                     option("Auto refresh") {
                         dropdown(store.everyMinutes, [1, 2, 5, 15], { "Every \($0) min" }) { store.everyMinutes = $0 }
                     }
@@ -258,16 +277,15 @@ struct SettingsCard: View {
                         dropdown(store.alertBelow, [0, 10, 20, 30], { $0 == 0 ? "Off" : "\($0)%" }) { store.alertBelow = $0 }
                     }
                     option("Numbers in menu bar") {
-                        Toggle("", isOn: $store.showNumbers).toggleStyle(.switch).controlSize(.mini).labelsHidden()
+                        PillSwitch(isOn: $store.showNumbers, p: p)
                     }
                     option("Open at login") {
-                        Toggle("", isOn: Binding(get: { store.launchAtLogin }, set: { store.setLaunchAtLogin($0) }))
-                            .toggleStyle(.switch).controlSize(.mini).labelsHidden()
+                        PillSwitch(isOn: Binding(get: { store.launchAtLogin }, set: { store.setLaunchAtLogin($0) }), p: p)
                     }
                 }
                 .padding(.top, 6)
                 Text("Everything is read on this Mac and nothing is uploaded. Claude: usage the Claude desktop app records every ~15 min. Codex: your latest session log. Antigravity: asked live while it is open.")
-                    .font(.plex(9.5)).foregroundStyle(p.dim).fixedSize(horizontal: false, vertical: true)
+                    .font(t(9.5)).foregroundStyle(p.dim).fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 6)
             }
         }
@@ -277,16 +295,50 @@ struct SettingsCard: View {
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(p.line))
     }
 
+    /// Suggested families first, then every installed family in a submenu.
+    private var fontMenu: some View {
+        let current = store.fontFamily
+        let missing = !Typeface.isAvailable(current)
+        return Menu {
+            ForEach(Typeface.suggested.filter(Typeface.isAvailable), id: \.self) { f in fontItem(f, current) }
+            Divider()
+            Menu("All fonts") {
+                ForEach(Typeface.allFamilies, id: \.self) { f in fontItem(f, current) }
+            }
+        } label: {
+            dropdownLabel(missing ? current + " (not found)" : current)
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .help(missing ? "This font isn't on this Mac; the system font is used instead." : "Font used in this panel")
+    }
+
+    @ViewBuilder private func fontItem(_ f: String, _ current: String) -> some View {
+        Button { store.fontFamily = f } label: {
+            if f == current { Label(f, systemImage: "checkmark") } else { Text(f) }
+        }
+    }
+
+    private func dropdownLabel(_ text: String) -> some View {
+        HStack(spacing: 4) {
+            Text(text).font(t(10)).foregroundStyle(p.ink).lineLimit(1)
+            Image(systemName: "chevron.up.chevron.down").font(.system(size: 7, weight: .semibold)).foregroundStyle(p.dim)
+        }
+        .padding(.horizontal, 7).frame(height: 20)
+        .background(RoundedRectangle(cornerRadius: 6).fill(p.panel2))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(p.line))
+        .contentShape(Rectangle())
+    }
+
     private func option<C: View>(_ label: String, @ViewBuilder control: () -> C) -> some View {
         HStack(spacing: 8) {
-            Text(label).font(.plex(10)).foregroundStyle(p.dim)
+            Text(label).font(t(10)).foregroundStyle(p.dim)
             Spacer(minLength: 0)
             control()
         }
         .frame(minHeight: 22)
     }
 
-    /// A select-like dropdown drawn in Plex Mono (a native Picker would use the system font).
+    /// A select-like dropdown drawn in the chosen font (a native Picker would use the system font).
     private func dropdown(_ value: Int, _ values: [Int], _ title: @escaping (Int) -> String,
                           set: @escaping (Int) -> Void) -> some View {
         Menu {
@@ -294,18 +346,32 @@ struct SettingsCard: View {
                 Button { set(v) } label: { if v == value { Label(title(v), systemImage: "checkmark") } else { Text(title(v)) } }
             }
         } label: {
-            HStack(spacing: 4) {
-                Text(title(value)).font(.plex(10)).foregroundStyle(p.ink)
-                Image(systemName: "chevron.up.chevron.down").font(.system(size: 7, weight: .semibold)).foregroundStyle(p.dim)
-            }
-            .padding(.horizontal, 7).frame(height: 20)
-            .background(RoundedRectangle(cornerRadius: 6).fill(p.panel2))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(p.line))
-            .contentShape(Rectangle())
+            dropdownLabel(title(value))
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
+    }
+}
+
+/// A small on/off switch drawn in the panel's palette.
+struct PillSwitch: View {
+    @Binding var isOn: Bool
+    let p: Palette
+
+    var body: some View {
+        Button { withAnimation(.easeOut(duration: 0.15)) { isOn.toggle() } } label: {
+            ZStack(alignment: isOn ? .trailing : .leading) {
+                Capsule().fill(isOn ? p.accent : p.track)
+                    .overlay(Capsule().strokeBorder(isOn ? p.accent : p.line))
+                Circle().fill(.white).padding(2).shadow(color: .black.opacity(0.2), radius: 1, y: 0.5)
+            }
+            .frame(width: 28, height: 16)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityValue(isOn ? "On" : "Off")
     }
 }

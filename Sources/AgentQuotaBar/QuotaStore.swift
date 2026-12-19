@@ -18,6 +18,7 @@ final class QuotaStore: ObservableObject {
     @Published var alertBelow: Int {
         didSet { defaults.set(alertBelow, forKey: "alert"); alerted.removeAll(); requestNotificationsIfNeeded(); checkAlerts() }
     }
+    @Published var fontFamily: String { didSet { defaults.set(fontFamily, forKey: "font"); onChange?() } }
     @Published var showNumbers: Bool { didSet { defaults.set(showNumbers, forKey: "nums"); onChange?() } }
     /// Whether the Settings section in the panel is expanded (not persisted).
     @Published var settingsOpen = false
@@ -26,16 +27,19 @@ final class QuotaStore: ObservableObject {
     /// Called whenever the menu bar icon or text should be redrawn.
     var onChange: (() -> Void)?
 
-    private let defaults = UserDefaults.standard
+    /// Snapshot runs use a throwaway domain so they never change the user's settings.
+    private let defaults: UserDefaults
     private var timer: Timer?
     private var ticker: Timer?
     private var alerted: Set<Agent> = []
 
-    init() {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         mode = DisplayMode(rawValue: defaults.string(forKey: "mode") ?? "") ?? .tight
         everyMinutes = defaults.object(forKey: "every") as? Int ?? 2
         alertBelow = defaults.object(forKey: "alert") as? Int ?? 20
         showNumbers = defaults.object(forKey: "nums") as? Bool ?? false
+        fontFamily = defaults.string(forKey: "font") ?? Typeface.defaultFamily
     }
 
     func start() {

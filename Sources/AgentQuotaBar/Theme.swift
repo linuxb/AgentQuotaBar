@@ -41,35 +41,78 @@ struct Palette {
     }
 }
 
-/// IBM Plex Mono, bundled in Contents/Resources/Fonts and registered at launch.
-enum Plex {
-    enum Weight { case light, regular, medium, semibold }
+/// Font weights the UI uses.
+enum TypeWeight: Hashable { case light, regular, medium, semibold }
 
-    static func name(_ w: Weight) -> String {
-        switch w {
-        case .light: "IBMPlexMono-Light"
-        case .regular: "IBMPlexMono"
-        case .medium: "IBMPlexMono-Medium"
-        case .semibold: "IBMPlexMono-SemiBold"
-        }
-    }
+/// The user's chosen font family, with the bundled and borrowed fonts registered at launch.
+enum Typeface {
+    static let system = "System"
+    static let anthropicSans = "Anthropic Sans"
+    static let defaultFamily = anthropicSans
+    /// Shown first in the font menu.
+    static let suggested = [anthropicSans, system, "SF Mono", "IBM Plex Mono", "Helvetica Neue", "Menlo"]
 
-    /// Registers the bundled font files for this process only.
+    /// Registers IBM Plex Mono (bundled, OFL) and Anthropic Sans. Anthropic Sans is not redistributed:
+    /// it is loaded from the Claude desktop app's own resources when that app is installed.
     static func register() {
-        guard let dir = Bundle.main.resourceURL?.appendingPathComponent("Fonts"),
-              let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else { return }
-        for f in files where f.pathExtension == "ttf" {
-            CTFontManagerRegisterFontsForURL(f as CFURL, .process, nil)
+        var dirs: [URL] = []
+        if let r = Bundle.main.resourceURL { dirs.append(r.appendingPathComponent("Fonts")) }
+        for app in ["/Applications/Claude.app", NSHomeDirectory() + "/Applications/Claude.app"] {
+            dirs.append(URL(fileURLWithPath: app + "/Contents/Resources/fonts"))
+        }
+        for dir in dirs {
+            let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+            for f in files where ["ttf", "otf"].contains(f.pathExtension.lowercased()) {
+                let name = f.lastPathComponent
+                guard name.hasPrefix("IBMPlexMono") || name.hasPrefix("AnthropicSans-Romans") else { continue }
+                CTFontManagerRegisterFontsForURL(f as CFURL, .process, nil)
+            }
         }
     }
 
-    static func nsFont(_ size: CGFloat, _ w: Weight = .regular) -> NSFont {
-        NSFont(name: name(w), size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
+    static func isAvailable(_ family: String) -> Bool {
+        family == system || NSFontManager.shared.availableMembers(ofFontFamily: family)?.isEmpty == false
+    }
+
+    /// Installed font families, without hidden system ones.
+    static var allFamilies: [String] {
+        NSFontManager.shared.availableFontFamilies.filter { !$0.hasPrefix(".") }.sorted()
+    }
+
+    private static var cache: [String: NSFont] = [:]
+
+    /// Resolves a family + weight to a concrete font, falling back to the system font.
+    static func nsFont(_ family: String, _ size: CGFloat, _ w: TypeWeight = .regular) -> NSFont {
+        let key = "\(family)|\(size)|\(w)"
+        if let f = cache[key] { return f }
+        let sys: NSFont.Weight = switch w { case .light: .light; case .regular: .regular; case .medium: .medium; case .semibold: .semibold }
+        // NSFontManager weight scale: 3 light, 5 regular, 6 medium, 8 semibold.
+        let mw: Int = switch w { case .light: 3; case .regular: 5; case .medium: 6; case .semibold: 8 }
+        var font: NSFont?
+        if family == "SF Mono" {
+            font = .monospacedSystemFont(ofSize: size, weight: sys)
+        } else if family != system {
+            font = NSFontManager.shared.font(withFamily: family, traits: [], weight: mw, size: size)
+        }
+        let result = font ?? .systemFont(ofSize: size, weight: sys)
+        cache[key] = result
+        return result
     }
 }
 
-extension Font {
-    static func plex(_ size: CGFloat, _ w: Plex.Weight = .regular) -> Font {
-        .custom(Plex.name(w), fixedSize: size)
+/// Builds SwiftUI fonts in the chosen family. Passed down the view tree through the environment.
+struct Typo {
+    var family: String = Typeface.defaultFamily
+    func callAsFunction(_ size: CGFloat, _ w: TypeWeight = .regular) -> Font {
+        Font(Typeface.nsFont(family, size, w)).monospacedDigit()
+    }
+}
+
+private struct TypoKey: EnvironmentKey { static let defaultValue = Typo() }
+
+extension EnvironmentValues {
+    var typo: Typo {
+        get { self[TypoKey.self] }
+        set { self[TypoKey.self] = newValue }
     }
 }

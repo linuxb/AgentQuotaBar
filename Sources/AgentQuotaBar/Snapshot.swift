@@ -2,32 +2,34 @@ import AppKit
 import QuotaArt
 import SwiftUI
 
-/// `AgentQuotaBar --snapshot <dir>` renders the panel and menu bar icon in light and dark
+/// `AgentQuotaBar --snapshot <dir> [--settings] [--font <family>]` renders the panel and menu bar icon in light and dark
 /// appearance to PNG files using live data, then exits. Used to check the UI without screen capture.
 @MainActor
 enum Snapshot {
-    static func run(dir: String, settingsOpen: Bool) {
+    static func run(dir: String, settingsOpen: Bool, font: String?) {
         let out = URL(fileURLWithPath: dir)
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        let store = QuotaStore()
+        let scratch = UserDefaults(suiteName: "local.agentquotabar.snapshot")!
+        scratch.removePersistentDomain(forName: "local.agentquotabar.snapshot")
+        let store = QuotaStore(defaults: scratch)
         store.settingsOpen = settingsOpen
+        if let font { store.fontFamily = font }
         Task {
             store.refresh()
             while store.status == .busy { try? await Task.sleep(for: .milliseconds(50)) }
             for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
                 let ap = NSAppearance(named: appearance)!
-                var measured: CGFloat = 0
-                var panel = PanelView(store: store)
-                panel.onHeight = { measured = $0 }
-                let view = NSHostingView(rootView: panel)
-                view.appearance = ap
-                view.frame = NSRect(x: 0, y: 0, width: PanelController.width, height: 1400)
-                view.layoutSubtreeIfNeeded()
-                try? await Task.sleep(for: .milliseconds(300))
-                view.frame.size.height = measured > 0 ? measured : 900
-                view.layoutSubtreeIfNeeded()
-                try? await Task.sleep(for: .milliseconds(1200))   // let the ring animations finish
-                write(view, to: out.appendingPathComponent("panel-\(name).png"))
+                // SwiftUI's own renderer: AppKit's cacheDisplay drops parts of composite glyphs
+                // (such as the dot of "i") in variable fonts like Anthropic Sans.
+                let panel = PanelView(store: store, scrollable: false)
+                    .frame(width: PanelController.width)
+                    .environment(\.colorScheme, name == "dark" ? .dark : .light)
+                let renderer = ImageRenderer(content: panel)
+                renderer.scale = 2
+                if let cg = renderer.cgImage {
+                    let rep = NSBitmapImageRep(cgImage: cg)
+                    try? rep.representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent("panel-\(name).png"))
+                }
 
                 // Menu bar strip: icon (+ numbers) on a light or dark bar.
                 let bar = NSView(frame: NSRect(x: 0, y: 0, width: 150, height: 24))
@@ -43,7 +45,7 @@ enum Snapshot {
                 iv.image = icon
                 bar.addSubview(iv)
                 let label = NSTextField(labelWithString: store.menuBarText)
-                label.font = Plex.nsFont(11, .medium)
+                label.font = Typeface.nsFont(store.fontFamily, 11, .medium)
                 label.textColor = name == "dark" ? .white : .black
                 label.frame = NSRect(x: 28, y: 4, width: 120, height: 16)
                 bar.addSubview(label)

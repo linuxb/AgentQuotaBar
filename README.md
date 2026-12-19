@@ -5,11 +5,14 @@ A macOS menu bar app that shows how much usage quota is left in **Claude**, **Co
 - **Menu bar icon**: three concentric rings — outer Claude (coral), middle Codex (blue), inner Antigravity (gold).
   Each arc is as long as that agent's remaining share. Optional text such as `C84 X86 A100`.
 - **Left click**: a panel with ring gauges, a Tightest / 5-hour / Weekly toggle, one card per agent with
-  every window and its reset countdown, and Settings (auto refresh, low-quota alerts, numbers in the menu bar,
-  open at login).
+  every window and its reset countdown, and Settings (font, auto refresh, low-quota alerts, numbers in the
+  menu bar, open at login).
 - **Right click**: a native menu with each agent's remaining share, Refresh now, Show panel,
   the "Menu bar shows" choice and Quit.
-- Set in IBM Plex Mono, bundled in the app (SIL Open Font License, `Resources/Fonts/OFL.txt`).
+- The panel font is a setting (Settings → Font): any installed font family. The default is
+  **Anthropic Sans**, which is not shipped with this repo: the app loads it at runtime from the Claude
+  desktop app's own resources (`/Applications/Claude.app/Contents/Resources/fonts`). Without the Claude app it
+  falls back to the system font. IBM Plex Mono is bundled (SIL Open Font License, `Resources/Fonts/OFL.txt`).
 - Follows macOS light and dark mode (panel, menu bar icon and app icon). No Dock icon.
 - Sends a notification once each time an agent's selected window drops below the alert threshold.
 
@@ -25,8 +28,8 @@ open build/AgentQuotaBar.app
 
 "Open at login" is a switch in the panel's Settings, off until you turn it on.
 
-`AgentQuotaBar --snapshot <dir> [--settings]` renders the panel and menu bar icon in both appearances
-to PNG files using live data, then exits. Handy for checking the UI.
+`AgentQuotaBar --snapshot <dir> [--settings] [--font <family>]` renders the panel and menu bar icon in both
+appearances to PNG files using live data, then exits, without touching your settings. Handy for checking the UI.
 
 ## Where the data comes from
 
@@ -36,7 +39,7 @@ Everything is read on this Mac. Nothing is uploaded and no login credentials are
 |---|---|
 | Claude | `~/Library/Application Support/Claude/plan-usage-history.json`, which the Claude desktop app writes about every 15 min while it runs. The newest sample gives the 5-hour (`u.fh`) and weekly (`u.sd`) usage. If that sample is older than 5 hours the 5-hour window counts as unused. No reset time is available. |
 | Codex | The newest `~/.codex/sessions/**/*.jsonl` line with `"rate_limits"`: `primary` is the 5-hour window, `secondary` the weekly one. A window whose `resets_at` has passed counts as unused. Updates when you use Codex. |
-| Antigravity | Asked live from its local language server: the port and CSRF token come from `~/.gemini/antigravity/daemon/hub_*.json`, then `GetUserStatus` is called on `127.0.0.1` (its self-signed certificate is trusted for 127.0.0.1 only). Quota is grouped by model family, keeping the most-used model per family. Only works while Antigravity is open. |
+| Antigravity | Asked live from its local language server: the port and CSRF token come from `~/.gemini/antigravity/daemon/hub_*.json`, then `GetUserStatus` is called on `127.0.0.1` (its self-signed certificate is trusted for 127.0.0.1 only). Only Gemini models are shown, grouped by model family and keeping the most-used model per family. Only works while Antigravity is open. |
 
 "Tightest" shows each agent's window with the least left. Antigravity has no weekly window, so the Weekly
 view shows no data for it.

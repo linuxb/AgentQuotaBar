@@ -134,6 +134,8 @@ enum Collectors {
                 guard let q = c["quotaInfo"] as? [String: Any] else { continue }
                 let used = num(q["remainingFraction"]).map { (1 - $0) * 100 } ?? 100
                 let fam = familyName(c["label"] as? String ?? "model")
+                // Only Gemini models are shown; other models in Antigravity (Claude, GPT, …) are skipped.
+                guard fam.localizedCaseInsensitiveContains("gemini") else { continue }
                 if let w = QuotaWindow.make(fam, used: used, resetsAt: iso(q["resetTime"] as? String), now: now),
                    fams[fam].map({ w.used > $0.used }) ?? true {
                     fams[fam] = w
@@ -145,7 +147,7 @@ enum Collectors {
                 return AgentResult(ok: true, windows: models, asOf: now, note: plan.map { "Plan: " + $0 })
             }
         }
-        return .fail("Antigravity is running but did not report quota")
+        return .fail("Antigravity is running but did not report Gemini quota")
     }
 
     /// "Gemini 3 Pro (High)" → "Gemini 3 Pro"
