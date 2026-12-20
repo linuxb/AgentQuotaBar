@@ -8,8 +8,9 @@ enum Collectors {
     static func collectAll() async -> [Agent: AgentResult] {
         let now = Date()
         async let ag = antigravity(now: now)
+        async let live = codexLive(now: now)
         let c = claude(now: now)
-        let x = codex(now: now)
+        let x = await live ?? codex(now: now)
         return [.claude: c, .codex: x, .antigravity: await ag]
     }
 
@@ -39,7 +40,89 @@ enum Collectors {
                            note: "Recorded by the Claude desktop app every ~15 min while it runs")
     }
 
-    // MARK: Codex — newest rate_limits event in local session logs
+    // MARK: Codex (live) — ask the codex CLI's app server, the same source the Codex app uses
+
+    /// Where the codex CLI can live: bundled in ChatGPT.app / Codex.app, or installed on the PATH.
+    static func codexBinary() -> String? {
+        let fm = FileManager.default
+        let bundled = ["Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
+                       "Applications/Codex.app/Contents/Resources/codex"]
+        var candidates = bundled.map { "/" + $0 } + bundled.map { home.appendingPathComponent($0).path }
+        candidates += ["/opt/homebrew/bin/codex", "/usr/local/bin/codex",
+                       home.appendingPathComponent(".local/bin/codex").path]
+        return candidates.first { fm.isExecutableFile(atPath: $0) }
+    }
+
+    /// Runs `codex app-server` and calls `account/rateLimits/read`. The codex CLI signs in by itself;
+    /// this app never reads its credentials. Returns nil if codex is missing or does not answer.
+    static func codexLive(now: Date) async -> AgentResult? {
+        guard let bin = codexBinary() else { return nil }
+        return await Task.detached { () -> AgentResult? in
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: bin)
+            proc.arguments = ["app-server"]
+            let input = Pipe(), output = Pipe()
+            proc.standardInput = input
+            proc.standardOutput = output
+            proc.standardError = FileHandle.nullDevice
+            do { try proc.run() } catch { return nil }
+            // Give up after 15 s: terminating the process closes its output and ends the read loop.
+            let watchdog = DispatchWorkItem { if proc.isRunning { proc.terminate() } }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 15, execute: watchdog)
+            defer {
+                watchdog.cancel()
+                if proc.isRunning { proc.terminate() }
+            }
+            let requests: [[String: Any]] = [
+                ["id": 1, "method": "initialize",
+                 "params": ["clientInfo": ["name": "agentquotabar", "version": "1.0"]]],
+                ["method": "initialized"],
+                ["id": 2, "method": "account/rateLimits/read"],
+            ]
+            for r in requests {
+                guard var line = try? JSONSerialization.data(withJSONObject: r) else { return nil }
+                line.append(0x0A)
+                try? input.fileHandleForWriting.write(contentsOf: line)
+            }
+            var buffer = Data()
+            while true {
+                let chunk = output.fileHandleForReading.availableData
+                if chunk.isEmpty { return nil }
+                buffer.append(chunk)
+                while let nl = buffer.firstIndex(of: 0x0A) {
+                    let line = buffer[buffer.startIndex..<nl]
+                    buffer.removeSubrange(buffer.startIndex...nl)
+                    guard let obj = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+                          num(obj["id"]) == 2 else { continue }
+                    return codexResult(obj["result"] as? [String: Any], now: now)
+                }
+            }
+        }.value
+    }
+
+    static func codexResult(_ result: [String: Any]?, now: Date) -> AgentResult? {
+        guard let rl = result?["rateLimits"] as? [String: Any] else { return nil }
+        let p = rl["primary"] as? [String: Any] ?? [:]
+        let s = rl["secondary"] as? [String: Any] ?? [:]
+        let ws = [
+            QuotaWindow.make("5h", used: num(p["usedPercent"]), resetsAt: date(p["resetsAt"]),
+                             minutes: num(p["windowDurationMins"]).map(Int.init), now: now),
+            QuotaWindow.make("week", used: num(s["usedPercent"]), resetsAt: date(s["resetsAt"]),
+                             minutes: num(s["windowDurationMins"]).map(Int.init), now: now),
+        ].compactMap { $0 }
+        guard !ws.isEmpty else { return nil }
+        var parts: [String] = []
+        if let plan = rl["planType"] as? String, !plan.isEmpty { parts.append("Plan: " + plan.capitalized) }
+        if let credits = rl["individualLimit"] as? [String: Any], credits["unit"] as? String == "credit",
+           let limit = num(credits["limit"]) {
+            let left = max(0, limit - (num(credits["used"]) ?? 0))
+            parts.append("Monthly credits: " + String(format: left == left.rounded() ? "%.0f" : "%.1f", left) + " left")
+        }
+        return AgentResult(ok: true, windows: ws, asOf: now,
+                           note: parts.isEmpty ? "Live from your Codex account" : parts.joined(separator: " · "))
+    }
+
+    // MARK: Codex (fallback) — newest rate_limits event in local session logs
 
     static func codex(now: Date) -> AgentResult {
         let root = home.appendingPathComponent(".codex/sessions")
@@ -78,7 +161,7 @@ enum Collectors {
                                      minutes: num(s["window_minutes"]).map(Int.init), now: now),
                 ].compactMap { $0 }
                 return AgentResult(ok: true, windows: ws, asOf: iso(obj["timestamp"] as? String) ?? mtime,
-                                   note: "From your latest Codex session; refreshes when you use Codex")
+                                   note: "From your latest local Codex session (codex CLI not found, so this may be out of date)")
             }
         }
         return .fail("No rate-limit data in recent Codex sessions")
@@ -131,14 +214,13 @@ enum Collectors {
             return nil
         }
 
-        async let summary = call("RetrieveUserQuotaSummary")
-        async let user = call("GetUserStatus")
-        let status = await user?["userStatus"] as? [String: Any] ?? [:]
+        let summary = await call("RetrieveUserQuotaSummary")
+        let status = await call("GetUserStatus")?["userStatus"] as? [String: Any] ?? [:]
         let plan = ((status["planStatus"] as? [String: Any])?["planInfo"] as? [String: Any])?["planName"] as? String
         let note = plan.map { "Plan: " + $0 }
 
         // Preferred: the quota summary, where Gemini models share one 5-hour and one weekly bucket.
-        let groups = ((await summary)?["response"] as? [String: Any])?["groups"] as? [[String: Any]] ?? []
+        let groups = (summary?["response"] as? [String: Any])?["groups"] as? [[String: Any]] ?? []
         if let gemini = groups.first(where: { ($0["displayName"] as? String ?? "").localizedCaseInsensitiveContains("gemini") }) {
             var ws: [QuotaWindow] = []
             for b in gemini["buckets"] as? [[String: Any]] ?? [] {
